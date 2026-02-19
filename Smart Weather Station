@@ -1,0 +1,75 @@
+#include <WiFi.h>
+#include <ThingSpeak.h>
+#include <Adafruit_BMP085.h>
+#include "DHT.h"
+
+const char* ssid = "Wokwi-GUEST";
+const char* password = "";
+
+unsigned long myChannelNumber = 3250649;
+const char* myWriteAPIKey = "IMV8P499KRNJFSEY";
+
+#define DHTPIN 15
+#define DHTTYPE DHT22
+#define LDR_PIN 34
+
+DHT dht(DHTPIN, DHTTYPE);
+Adafruit_BMP085 bmp;
+WiFiClient client;
+
+void setup() {
+  Serial.begin(115200);
+
+  dht.begin();
+
+  if (!bmp.begin()) {
+    Serial.println("BMP180 not found!");
+    while (1);
+  }
+
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nWiFi Connected");
+
+  ThingSpeak.begin(client);
+}
+
+void loop() {
+
+  float temperature = dht.readTemperature();
+  float humidity = dht.readHumidity();
+
+  if (isnan(temperature) || isnan(humidity)) {
+    Serial.println("DHT error");
+    return;
+  }
+
+  float pressure = bmp.readPressure() / 100.0;   // Pa → hPa
+  float altitude = bmp.readAltitude(1013.25);    // Sea-level pressure
+  int light = analogRead(LDR_PIN);
+
+  Serial.println("---- Weather Data ----");
+  Serial.print("Temp: "); Serial.println(temperature);
+  Serial.print("Humidity: "); Serial.println(humidity);
+  Serial.print("Pressure: "); Serial.println(pressure);
+  Serial.print("Altitude: "); Serial.println(altitude);
+  Serial.print("Light: "); Serial.println(light);
+
+  ThingSpeak.writeField(3250649, 1, temperature, myWriteAPIKey);
+  delay(15000);
+
+  ThingSpeak.writeField(3250649, 2, humidity, myWriteAPIKey);
+  delay(15000);
+
+  ThingSpeak.writeField(3250649, 3, pressure, myWriteAPIKey);
+  delay(15000);
+
+  ThingSpeak.writeField(3250649, 4, altitude, myWriteAPIKey);
+  delay(15000);
+
+  ThingSpeak.writeField(3250649, 5, light, myWriteAPIKey);
+  delay(15000);
+}
