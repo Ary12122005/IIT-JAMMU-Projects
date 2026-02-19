@@ -1,0 +1,128 @@
+#include <WiFi.h>
+#include <ThingSpeak.h>
+#include <ESP32Servo.h>
+#include <LiquidCrystal_I2C.h>
+
+const char* ssid = "Wokwi-GUEST";
+const char* password = "";
+
+WiFiClient client;
+
+unsigned long channelID = 3254784;  
+const char* writeAPIKey = "H96YQHXU0UNHWY74";
+
+#define TRIG 5
+#define ECHO 18
+#define PIR 19
+
+Servo scanServo;
+#define SERVO_PIN 13
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+long duration;
+float distance;
+float minDistance;
+int minAngle;
+int motionStatus;
+
+void setup() {
+
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("System Starting...");
+
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+  pinMode(PIR, INPUT);
+
+  scanServo.setPeriodHertz(50);
+  scanServo.attach(SERVO_PIN);
+
+  lcd.init();
+  lcd.backlight();
+
+  Serial.print("Connecting to WiFi");
+  WiFi.begin(ssid, password);
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi Connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  ThingSpeak.begin(client);
+}
+
+float getDistance() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+
+  duration = pulseIn(ECHO, HIGH);
+  distance = duration * 0.034 / 2;
+
+  return distance;
+}
+
+void loop() {
+
+  minDistance = 1000;
+  minAngle = 0;
+  for (int angle = 0; angle <= 180; angle += 15) {
+
+    scanServo.write(angle);
+    delay(300);
+
+    float d = getDistance();
+
+    if (d > 0 && d < minDistance) {
+      minDistance = d;
+      minAngle = angle;
+    }
+  }
+
+  motionStatus = digitalRead(PIR);
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Dist:");
+  lcd.print(minDistance);
+  lcd.print("cm");
+
+  lcd.setCursor(0, 1);
+  lcd.print("A:");
+  lcd.print(minAngle);
+  lcd.print(" ");
+
+  if (minDistance > 50) {
+    lcd.print("SAFE");
+  }
+  else if (minDistance > 20) {
+    lcd.print("CAUTION");
+  }
+  else {
+    lcd.print("DANGER");
+  }
+
+  Serial.print("Distance: ");
+  Serial.print(minDistance);
+  Serial.print("  Angle: ");
+  Serial.print(minAngle);
+  Serial.print("  Motion: ");
+  Serial.println(motionStatus);
+
+  ThingSpeak.setField(1, minDistance);
+  ThingSpeak.setField(2, motionStatus);
+  ThingSpeak.setField(3, minAngle);
+
+  ThingSpeak.writeFields(3254784, "H96YQHXU0UNHWY74");
+
+  delay(15000);  
+}
